@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Resume Helper AI">
+  <rect width="32" height="32" rx="8" fill="#1f6f5c"/>
+  <path d="M10.5 6h8.2l4.8 4.8V25a1.5 1.5 0 0 1-1.5 1.5h-11.5A1.5 1.5 0 0 1 9 25V7.5A1.5 1.5 0 0 1 10.5 6z" fill="#f7f5f0"/>
+  <path d="M18.5 6v4.8h5" fill="none" stroke="#1f6f5c" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M12.8 18.4l2.6 2.6 5.1-5.6" fill="none" stroke="#1f6f5c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

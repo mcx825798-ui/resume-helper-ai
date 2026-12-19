@@ -1,0 +1,17 @@
+{
+  "name": "resume-helper-ai",
+  "private": true,
+  "description": "Job search tracker with AI r\u00e9sum\u00e9 analysis. Monorepo: api/ (Express + MongoDB) and web/ (React + TypeScript).",
+  "license": "MIT",
+  "scripts": {
+    "install:all": "npm ci --prefix api && npm ci --prefix web",
+    "dev:api": "npm run dev --prefix api",
+    "dev:web": "npm run dev --prefix web",
+    "test": "npm test --prefix api && npm test --prefix web",
+    "lint": "npm run lint --prefix web",
+    "build": "npm run build --prefix web"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

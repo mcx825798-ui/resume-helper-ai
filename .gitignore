@@ -1,0 +1,19 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Secrets and local settings: never commit these
+.env
+.env.*
+!.env.example
+
+# Logs and OS files
+*.log
+logs/
+.DS_Store
+
+# Editors
+.vscode/
+.idea/

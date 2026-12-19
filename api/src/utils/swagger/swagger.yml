@@ -1,0 +1,1787 @@
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    User:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 6b24b314118724a227e56fb0
+        fullName:
+          type: string
+          example: Test User
+        email:
+          type: string
+          format: email
+          example: tester@example.com
+        accountType:
+          type: string
+          enum: [admin, user]
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [Student, Other]
+        field:
+          type: string
+          enum: [FE, BE]
+        goal:
+          type: string
+        avatar:
+          type: string
+          description: Full avatar URL. Omitted when the user has no avatar.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            message:
+              type: string
+    Resume:
+      type: object
+      properties:
+        _id:
+          type: string
+        user:
+          type: string
+          description: Owner user id.
+        fileKey:
+          type: string
+          example: resume/6b24b314118724a227e56fb0/0f7c2c7e-1b0e-4a52-9d3a-2f1c0f6b0c11.pdf
+        fileName:
+          type: string
+          example: my-resume.pdf
+        fileSize:
+          type: integer
+          description: Size in bytes, read from S3 when the resume is created.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Job:
+      type: object
+      properties:
+        _id:
+          type: string
+        user:
+          type: string
+          description: Owner user id.
+        title:
+          type: string
+          example: Frontend Developer
+        company:
+          type: string
+          example: Acme
+        location:
+          type: string
+          example: Sydney
+        url:
+          type: string
+          example: https://acme.example.com/jobs/1
+        description:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Application:
+      type: object
+      properties:
+        _id:
+          type: string
+        user:
+          type: string
+          description: Owner user id.
+        job:
+          type: string
+          description: Id of the saved job this came from. Absent if none, or if that job was deleted.
+        company:
+          type: string
+          example: Acme
+        position:
+          type: string
+          example: Frontend Developer
+        status:
+          type: string
+          enum: [applied, interviewing, offer, rejected, withdrawn]
+        appliedAt:
+          type: string
+          format: date-time
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AnalysisResult:
+      type: object
+      description: What the AI returned, plus our own checks on it.
+      properties:
+        matchScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        summary:
+          type: string
+        matchedKeywords:
+          type: array
+          items:
+            type: string
+        missingKeywords:
+          type: array
+          items:
+            type: string
+        strengths:
+          type: array
+          items:
+            type: string
+        gaps:
+          type: array
+          items:
+            type: string
+        suggestedAdditions:
+          type: array
+          description: Things to add only if they are true, phrased as questions.
+          items:
+            type: string
+        rewrites:
+          type: array
+          items:
+            type: object
+            properties:
+              section:
+                type: string
+              original:
+                type: string
+                description: Text the AI says it copied from the resume.
+              rewritten:
+                type: string
+              reason:
+                type: string
+              guidelineId:
+                type: string
+                description: Id of the resume-guide advice that shaped this rewrite. Empty if none; always one of "guidelines".
+              verified:
+                type: boolean
+                description: False when "original" could not be found in the resume text.
+              newNumbers:
+                type: array
+                description: Numbers in "rewritten" that do not appear in the resume.
+                items:
+                  type: string
+              newTerms:
+                type: array
+                description: Names, tools or skills in "rewritten" that do not appear in the resume.
+                items:
+                  type: string
+              newClaims:
+                type: array
+                description: Leadership or ownership verbs (led, managed, owned...) in "rewritten" when "original" had none.
+                items:
+                  type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        guidelines:
+          type: array
+          description: The resume-guide advice the AI was shown for this job. Empty if the guide was not available.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                example: bullet-points#use-numbers-only-when-they-are-true
+              title:
+                type: string
+    Analysis:
+      type: object
+      properties:
+        _id:
+          type: string
+        user:
+          type: string
+        resume:
+          type: string
+        job:
+          type: string
+          description: Absent if the saved job was deleted.
+        resumeName:
+          type: string
+        jobTitle:
+          type: string
+        jobCompany:
+          type: string
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        matchScore:
+          type: integer
+          description: Present when completed.
+        result:
+          $ref: '#/components/schemas/AnalysisResult'
+        error:
+          type: string
+          description: Present when failed. Safe to show to the user.
+        model:
+          type: string
+        usage:
+          type: object
+          properties:
+            inputTokens:
+              type: integer
+            outputTokens:
+              type: integer
+        completedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    SuccessMessage:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Not allowed to perform this action.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BadRequest:
+      description: Validation failed or the request is not allowed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      description: Used by the load balancer. Not under /v1.
+      responses:
+        '200':
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password]
+              properties:
+                fullName:
+                  type: string
+                  example: Test User
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  description: At least 8 characters, with letters and numbers.
+      responses:
+        '200':
+          description: The new user and an access token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/User'
+                      accessToken:
+                        type: string
+                        description: JWT to send as a Bearer token.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: The user and an access token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/User'
+                      accessToken:
+                        type: string
+                        description: JWT to send as a Bearer token.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Wrong email or password, or the account was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset code
+      description: >
+        Always answers success with the same message, so callers cannot tell
+        whether an email exists. Email delivery is not wired up yet: the
+        6-digit code is only returned in the response when NODE_ENV is dev or
+        test, and is never returned in other environments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Code issued, or the email is unknown (same message either way).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    description: Only present in dev and test, and only when the email exists.
+                    properties:
+                      code:
+                        type: string
+                        example: '123456'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/auth/verify-code:
+    post:
+      tags: [Auth]
+      summary: Exchange a reset code for a reset token
+      description: The code and the token are each valid for 10 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+                  example: '123456'
+      responses:
+        '200':
+          description: A one-time reset token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      resetToken:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with a reset token
+      description: The new password must differ from the last 5 passwords.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, resetToken, newPassword]
+              properties:
+                email:
+                  type: string
+                  format: email
+                resetToken:
+                  type: string
+                newPassword:
+                  type: string
+                  description: At least 8 characters, with letters and numbers.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/auth/private:
+    get:
+      tags: [Auth]
+      summary: Demo - any signed-in user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/auth/admin:
+    get:
+      tags: [Auth]
+      summary: Demo - admin only
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/auth/user:
+    get:
+      tags: [Auth]
+      summary: Demo - normal users only
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/auth/both:
+    get:
+      tags: [Auth]
+      summary: Demo - admin or normal user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/users:
+    get:
+      tags: [Users]
+      summary: List users (admin only)
+      description: >
+        Returns a page of active (not soft-deleted) users, newest first.
+        Secrets such as password hashes and reset tokens are never returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: keyword
+          description: Case-insensitive match on full name or email.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      users:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/User'
+                      totalItems:
+                        type: integer
+                        description: Total users matching the filter, across all pages.
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+        '400':
+          description: Invalid query parameters (for example limit above 100).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      summary: Create a user (admin only)
+      description: >
+        Creates a normal user account with an initial password. Uses the same
+        validation rules as registration.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password]
+              properties:
+                fullName:
+                  type: string
+                  example: Grace Hopper
+                email:
+                  type: string
+                  format: email
+                  example: grace@example.com
+                password:
+                  type: string
+                  description: At least 8 characters, with letters and numbers.
+                  example: Passw0rd123
+      responses:
+        '201':
+          description: The created user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/User'
+        '400':
+          description: Validation failed (invalid email or weak password).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Email is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/users/me:
+    get:
+      tags: [Users]
+      summary: Get the current user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Users]
+      summary: Update the current user's profile
+      description: Unknown fields are ignored.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                displayName:
+                  type: string
+                role:
+                  type: string
+                  enum: [Student, Other]
+                field:
+                  type: string
+                  enum: [FE, BE]
+                goal:
+                  type: string
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/users/me/avatar:
+    post:
+      tags: [Users]
+      summary: Set the avatar from an uploaded file
+      description: >
+        First upload a file with the presigned URL from POST /v1/upload/presigned-url
+        (category avatar), then send its fileKey here. The old avatar is deleted.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileKey]
+              properties:
+                fileKey:
+                  type: string
+                  example: avatar/6b24b314118724a227e56fb0/0f7c2c7e.png
+      responses:
+        '200':
+          description: The stored avatar key.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      avatar:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/users/me/password:
+    patch:
+      tags: [Users]
+      summary: Change the current user's password
+      description: The new password must differ from the last 5 passwords.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  description: At least 8 characters, with letters and numbers.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/users/{id}:
+    get:
+      tags: [Users]
+      summary: Get one user (admin only)
+      description: Returns an active (not soft-deleted) user. Secrets are never returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Users]
+      summary: Soft-delete a user (admin only)
+      description: Sets deletedAt; the user can no longer log in. Only normal users can be deleted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/users/{id}/restore:
+    patch:
+      tags: [Users]
+      summary: Restore a soft-deleted user (admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/upload/presigned-url:
+    post:
+      tags: [Upload]
+      summary: Get a presigned S3 upload form
+      description: >
+        Returns a URL and form fields for a direct browser upload to S3. The
+        key is generated by the server as category/userId/uuid.ext. Avatars
+        accept jpeg or png up to 5 MB; resumes accept pdf up to 10 MB.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, contentType]
+              properties:
+                category:
+                  type: string
+                  enum: [avatar, resume]
+                contentType:
+                  type: string
+                  example: application/pdf
+      responses:
+        '200':
+          description: Presigned POST details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      url:
+                        type: string
+                      fields:
+                        type: object
+                        additionalProperties:
+                          type: string
+                      fileKey:
+                        type: string
+                      maxFileSize:
+                        type: integer
+                      expiresIn:
+                        type: integer
+                        description: Seconds until the URL expires.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    get:
+      tags: [Upload]
+      summary: Get a presigned download URL
+      description: Only keys under the caller's own user id are allowed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: key
+          required: true
+          description: File key such as resume/userId/uuid.pdf
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Presigned GET URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      downloadUrl:
+                        type: string
+                      expiresIn:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/resumes:
+    post:
+      tags: [Resumes]
+      summary: Register an uploaded resume
+      description: >
+        Call after uploading the file. The server checks the file in S3 (type
+        and size) and that fileKey belongs to the caller.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileKey, fileName]
+              properties:
+                fileKey:
+                  type: string
+                fileName:
+                  type: string
+                  example: my-resume.pdf
+      responses:
+        '201':
+          description: The stored resume.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Resume'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [Resumes]
+      summary: List the caller's resumes
+      description: Newest first, not paginated.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The caller's resumes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Resume'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/resumes/{id}:
+    get:
+      tags: [Resumes]
+      summary: Get a presigned download URL for a resume
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Presigned GET URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      url:
+                        type: string
+                      expiresIn:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Resumes]
+      summary: Delete a resume and its file
+      description: Also deletes every analysis made from this resume.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/jobs:
+    post:
+      tags: [Jobs]
+      summary: Save a job
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, company]
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                company:
+                  type: string
+                  maxLength: 200
+                location:
+                  type: string
+                url:
+                  type: string
+                  description: A valid URL. An empty string clears it.
+                description:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '201':
+          description: The saved job.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      tags: [Jobs]
+      summary: List my saved jobs
+      description: Newest first. Only the caller's own jobs are returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: keyword
+          description: Case-insensitive match on title, company or location.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      jobs:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Job'
+                      totalItems:
+                        type: integer
+                        description: Total matches across all pages.
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/jobs/{id}:
+    get:
+      tags: [Jobs]
+      summary: Get one of my jobs
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Jobs]
+      summary: Update one of my jobs
+      description: Send only the fields to change.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                company:
+                  type: string
+                  maxLength: 200
+                location:
+                  type: string
+                url:
+                  type: string
+                  description: A valid URL. An empty string clears it.
+                description:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '200':
+          description: The updated job.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Jobs]
+      summary: Delete one of my jobs
+      description: Applications linked to the job are kept, without the link.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/applications:
+    post:
+      tags: [Applications]
+      summary: Track a new application
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company, position]
+              properties:
+                company:
+                  type: string
+                  maxLength: 200
+                position:
+                  type: string
+                  maxLength: 200
+                status:
+                  type: string
+                  enum: [applied, interviewing, offer, rejected, withdrawn]
+                  description: Defaults to applied.
+                appliedAt:
+                  type: string
+                  format: date
+                  description: Defaults to now.
+                notes:
+                  type: string
+                  maxLength: 5000
+                jobId:
+                  type: string
+                  description: Optional. One of your saved jobs.
+      responses:
+        '201':
+          description: The new application.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      tags: [Applications]
+      summary: List my applications
+      description: Most recently applied first. Only the caller's own applications are returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: keyword
+          description: Case-insensitive match on company or position.
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [applied, interviewing, offer, rejected, withdrawn]
+      responses:
+        '200':
+          description: A page of applications.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      applications:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Application'
+                      totalItems:
+                        type: integer
+                        description: Total matches across all pages.
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/applications/{id}:
+    get:
+      tags: [Applications]
+      summary: Get one of my applications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The application.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Applications]
+      summary: Update one of my applications
+      description: Send only the fields to change, for example just the status.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                company:
+                  type: string
+                  maxLength: 200
+                position:
+                  type: string
+                  maxLength: 200
+                status:
+                  type: string
+                  enum: [applied, interviewing, offer, rejected, withdrawn]
+                  description: Defaults to applied.
+                appliedAt:
+                  type: string
+                  format: date
+                  description: Defaults to now.
+                notes:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '200':
+          description: The updated application.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Applications]
+      summary: Delete one of my applications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/analyses:
+    post:
+      tags: [Analyses]
+      summary: Start an AI analysis of a resume against a saved job
+      description: >
+        Answers at once with a pending analysis; poll GET /v1/analyses/{id}
+        until its status is completed or failed (usually well under a minute).
+        The resume text is read from the PDF the first time and cached. The
+        resume and job text are sent to the AI provider, with storage turned
+        off. One analysis can run at a time per user, and each user has a daily
+        limit.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resumeId, jobId]
+              properties:
+                resumeId:
+                  type: string
+                jobId:
+                  type: string
+      responses:
+        '202':
+          description: The analysis was accepted and is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Analysis'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Another analysis is already running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: The daily limit has been reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: AI analysis is not configured on this server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Analyses]
+      summary: List my analyses
+      description: Newest first. The full result is left out; fetch one analysis to get it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        '200':
+          description: A page of analyses.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      analyses:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Analysis'
+                      totalItems:
+                        type: integer
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/analyses/{id}:
+    get:
+      tags: [Analyses]
+      summary: Get one analysis, with its result
+      description: An analysis that has been pending for over five minutes is marked failed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The analysis.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Analysis'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Analyses]
+      summary: Delete one of my analyses
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/stats:
+    get:
+      tags: [Stats]
+      summary: Dashboard numbers for the signed-in user
+      description: Counts of the caller's own jobs, resumes, applications and analyses.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The numbers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      jobs:
+                        type: integer
+                      resumes:
+                        type: integer
+                      applications:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                          byStatus:
+                            type: object
+                            description: Every status is present, with 0 when there are none.
+                            additionalProperties:
+                              type: integer
+                      analyses:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                          averageScore:
+                            type: integer
+                            nullable: true
+                            description: Average match score of completed analyses. Null when there are none.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
